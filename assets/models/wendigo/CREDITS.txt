@@ -1,0 +1,15 @@
+"Wendigo" by DannyAg (https://sketchfab.com/DannyAg)
+Original: https://sketchfab.com/3d-models/28dea1b1f0eb4e348ab8a8afeae1b5ab
+Distributed via Objaverse (Hugging Face) and Renderlyst:
+https://renderlyst.site/models/wendigo
+Download: https://renderlyst.site/library/models/wendigo.glb
+License: Creative Commons Attribution 4.0 International (CC BY 4.0)
+https://creativecommons.org/licenses/by/4.0/
+
+Adaptation for this game: converted GLB to Ogre mesh; baked source rotations,
+normalized height to 2.65 m and placed origin at feet; decoded supplied WebP
+textures to PNG; approximated source PBR lighting with Ogre RTShaderSystem.
+The original model has no skeleton or animation clips. An 18-bone rig,
+anatomical vertex weights and in-place Idle, Walk and Run clips were authored
+for this laboratory project. These are basic procedural animation curves,
+not motion capture or original DannyAg clips.

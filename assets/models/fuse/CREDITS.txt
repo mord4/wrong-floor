@@ -1,0 +1,16 @@
+Cartridge fuse 10 x 38 mm gG 16 A
+Author: Innerscene Corp (innerscene.com)
+Source: https://www.innerscene.com/tools/library/3d-parts/cartridge-fuse-10-x-38-mm-gg-16-a-32915eb2
+Download: https://www.innerscene.com/api/library/cartridge-fuse-10-x-38-mm-gg-16-a-32915eb2/download
+License: CC0 1.0 Universal
+https://creativecommons.org/publicdomain/zero/1.0/
+
+Original asset.copyright from GLB:
+Authored by Innerscene Corp (innerscene.com). Public domain: dedicated under
+CC0 1.0 Universal, https://creativecommons.org/publicdomain/zero/1.0/.
+Free to use, modify and redistribute for any purpose, with no credit required.
+
+Changes: converted static GLB geometry to Ogre .mesh; original normals, UVs
+and embedded PNG base-colour textures retained. Recentered vertically and
+uniformly enlarged from 38 mm to 34 cm for visibility in this game.
+PBR materials approximated using Ogre RTShaderSystem lighting.

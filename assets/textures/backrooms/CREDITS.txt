@@ -1,0 +1,6 @@
+Classic Backrooms wall texture — Amini Allight
+https://github.com/amini-allight/backrooms-textures
+Source image: img/backrooms-wall-diffuse.png
+License: Creative Commons Zero (CC0 1.0); full license retained as license.
+https://creativecommons.org/publicdomain/zero/1.0/
+Original PNG used unchanged, with wrapping at five repeats per 3-metre block.

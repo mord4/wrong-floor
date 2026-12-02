@@ -1,0 +1,17 @@
+/build*/
+/.local/
+/third_party/
+/logs/
+/.cache/
+/.idea/
+/.vscode/
+/.agents/
+/.aws/
+/.codex/
+CMakeUserPresets.json
+__pycache__/
+*.py[cod]
+*.log
+ogre.cfg
+imgui.ini
+.DS_Store

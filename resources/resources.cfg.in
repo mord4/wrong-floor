@@ -1,0 +1,3 @@
+[OgreInternal]
+FileSystem=@OGRE_MEDIA_DIR@/Main
+FileSystem=@OGRE_MEDIA_DIR@/RTShaderLib

@@ -1,0 +1,19 @@
+name: Gameplay tests
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  gameplay:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure without Ogre
+        run: cmake -S . -B build-tests -DWRONG_FLOOR_BUILD_GAME=OFF -DCMAKE_BUILD_TYPE=Release
+      - name: Build
+        run: cmake --build build-tests --parallel 2
+      - name: Test
+        run: ctest --test-dir build-tests --output-on-failure
+      - name: Check shell scripts
+        run: for script in scripts/*.sh; do bash -n "$script"; done
