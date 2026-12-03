@@ -1,0 +1,22 @@
+CHAIR
+"Plastic Monobloc Chair 01" by Kuutti Siitonen / Poly Haven
+https://polyhaven.com/a/plastic_monobloc_chair_01
+License: CC0 1.0 Universal
+https://creativecommons.org/publicdomain/zero/1.0/
+Downloaded from https://api.polyhaven.com/files/plastic_monobloc_chair_01
+Adaptation: converted glTF geometry to Ogre mesh; diffuse texture converted to PNG.
+
+BODIES
+"Hazmat suit with rig" by Evanbl
+https://sketchfab.com/3d-models/hazmat-suit-with-rig-e8ebf955f90e450f8b1d03074ce6d671
+License: Creative Commons Attribution 4.0 International (CC BY 4.0)
+https://creativecommons.org/licenses/by/4.0/
+Downloaded from the public Objaverse dataset:
+https://huggingface.co/datasets/allenai/objaverse/resolve/main/glbs/000-150/e8ebf955f90e450f8b1d03074ce6d671.glb
+Adaptation: normalized height to 1.82 m and converted to Ogre meshes.
+Three static resting poses were baked for Wrong Floor: lying on the floor,
+sitting against a wall and sitting on a chair. Original texture retained,
+converted to PNG and limited to 1024 px; material tinted for the level lighting.
+
+Resting poses adapted with asymmetric limbs, slumped torsos and tilted heads.
+Blood pools and trails are project-authored geometry.

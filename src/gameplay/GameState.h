@@ -1,14 +1,24 @@
 #pragma once
+#include "GameObject.h"
 #include "LevelMap.h"
 #include <array>
 #include <cstddef>
 
 enum class FuseState { OnFloor, Carried, Installed };
 
-struct Fuse {
-    float x;
-    float z;
-    FuseState state = FuseState::OnFloor;
+class Fuse final : public GameObject
+{
+  public:
+    Fuse(float x = 0, float z = 0) : GameObject(x, z) {}
+    ObjectKind kind() const override { return ObjectKind::Fuse; }
+    float collisionRadius() const override { return 0; }
+    bool canInteract() const override { return currentState == FuseState::OnFloor; }
+    FuseState state() const { return currentState; }
+    bool pickUp();
+    bool install();
+
+  private:
+    FuseState currentState = FuseState::OnFloor;
 };
 
 class GameSession

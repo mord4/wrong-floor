@@ -14,8 +14,9 @@ class GameController : public OgreBites::InputListener, public Ogre::FrameListen
   public:
     GameController(Ogre::SceneNode* node, Ogre::SceneNode* view, const LevelMap& levelMap,
                    GameSession& gameSession, FuseGraphics& graphics,
-                   CreatureGraphics& creatureModel, CreatureAI& ai, Elevator& lift,
-                   GameHud& gameHud, OgreBites::ApplicationContext& context);
+                   std::array<CreatureGraphics, 2>& models, std::array<CreatureAI, 2>& ais,
+                   SceneEnvironment& environment, Elevator& lift, GameHud& gameHud,
+                   OgreBites::ApplicationContext& context);
 
     bool keyPressed(const OgreBites::KeyboardEvent& evt) override;
 
@@ -44,16 +45,20 @@ class GameController : public OgreBites::InputListener, public Ogre::FrameListen
     bool right = false;
     bool leftShiftHeld = false;
     bool rightShiftHeld = false;
+    bool leftCtrlHeld = false;
+    bool rightCtrlHeld = false;
 
     GameSession& session;
     FuseGraphics& fuseGraphics;
-    CreatureGraphics& creature;
-    CreatureAI& creatureAI;
+    std::array<CreatureGraphics, 2>& creatures;
+    std::array<CreatureAI, 2>& creatureAIs;
+    std::size_t attacker = 0;
+    SceneEnvironment& environment;
     Elevator& elevator;
     GameHud& hud;
     OgreBites::ApplicationContext& app;
     PlayerCondition condition;
-    CreaturePosition creatureSpawn;
+    std::array<CreaturePosition, 2> creatureSpawns;
     bool leftAltHeld = false;
     bool rightAltHeld = false;
     Ogre::Vector3 boardingStart;

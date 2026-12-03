@@ -63,7 +63,7 @@ class CreatureAI
                     return false;
             }
         }
-        return true;
+        return map.canPassProps(position.x, position.z, target.x, target.z, radius);
     }
 
     bool sameCell(CreaturePosition a, CreaturePosition b) const

@@ -1,7 +1,9 @@
 #include "LevelMap.h"
+#include <algorithm>
 #include <cmath>
 #include <fstream>
 #include <queue>
+#include <random>
 #include <stdexcept>
 
 LevelMap::LevelMap(const std::string& path)
@@ -40,6 +42,23 @@ LevelMap::LevelMap(const std::string& path)
         throw std::runtime_error("Elevator S must be on the top border, not in a corner");
     if (isWall(startX, 1))
         throw std::runtime_error("Elevator needs a corridor directly below S");
+    lamps.resize(width() * height(), false);
+    std::vector<std::pair<int, int>> chosen{{startX, 1}};
+    auto candidates = reachableFloorCells(0);
+    std::mt19937 random(std::random_device{}());
+    std::shuffle(candidates.begin(), candidates.end(), random);
+    for (auto [x, z] : candidates) {
+        bool spaced = true;
+        for (auto [lx, lz] : chosen)
+            if ((lx - x) * (lx - x) + (lz - z) * (lz - z) < 7) {
+                spaced = false;
+                break;
+            }
+        if (spaced)
+            chosen.emplace_back(x, z);
+    }
+    for (auto [x, z] : chosen)
+        lamps[z * width() + x] = true;
 }
 
 char LevelMap::cell(int column, int row) const
@@ -60,7 +79,7 @@ bool LevelMap::canStand(float x, float z, float radius) const
                 return false;
     }
 
-    return true;
+    return canPassProps(x, z, x, z, radius);
 }
 
 std::vector<std::pair<int, int>> LevelMap::reachableFloorCells(int minimumSteps) const
@@ -100,4 +119,32 @@ int LevelMap::rowAt(float z) const
 {
     float originZ = worldZ(0) - cellSize / 2;
     return static_cast<int>(std::floor((z - originZ) / cellSize));
+}
+
+void LevelMap::addObstacle(float x, float z, float radius)
+{
+    obstacles.push_back({x, z, radius});
+}
+
+bool LevelMap::canPassProps(float ax, float az, float bx, float bz, float radius) const
+{
+    const float dx = bx - ax, dz = bz - az, lengthSquared = dx * dx + dz * dz;
+    for (const auto& obstacle : obstacles) {
+        const float t =
+            lengthSquared > 0
+                ? std::clamp(((obstacle.x - ax) * dx + (obstacle.z - az) * dz) / lengthSquared,
+                             0.0f, 1.0f)
+                : 0;
+        const float x = ax + dx * t - obstacle.x, z = az + dz * t - obstacle.z;
+        const float extent = radius + obstacle.radius;
+        if (x * x + z * z < extent * extent)
+            return false;
+    }
+    return true;
+}
+
+bool LevelMap::hasLamp(int column, int row) const
+{
+    return column >= 0 && row >= 0 && column < width() && row < height() &&
+           lamps[row * width() + column];
 }

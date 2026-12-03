@@ -3,28 +3,41 @@
 #include <random>
 #include <stdexcept>
 
+bool Fuse::pickUp()
+{
+    if (!canInteract())
+        return false;
+    currentState = FuseState::Carried;
+    return true;
+}
+
+bool Fuse::install()
+{
+    if (currentState != FuseState::Carried)
+        return false;
+    currentState = FuseState::Installed;
+    return true;
+}
+
 GameSession::GameSession(std::array<Fuse, 3> fuses) : levelFuses(fuses)
 {
     for (const auto& fuse : levelFuses)
-        if (fuse.state != FuseState::OnFloor)
+        if (fuse.state() != FuseState::OnFloor)
             throw std::invalid_argument("A new session requires all fuses on the floor");
 }
 
 bool GameSession::pickUp(std::size_t index)
 {
-    if (carried != -1 || index >= levelFuses.size() ||
-        levelFuses[index].state != FuseState::OnFloor)
+    if (carried != -1 || index >= levelFuses.size() || !levelFuses[index].pickUp())
         return false;
     carried = static_cast<int>(index);
-    levelFuses[index].state = FuseState::Carried;
     return true;
 }
 
 bool GameSession::installCarried()
 {
-    if (carried == -1)
+    if (carried == -1 || !levelFuses[carried].install())
         return false;
-    levelFuses[carried].state = FuseState::Installed;
     carried = -1;
     ++installed;
     return true;

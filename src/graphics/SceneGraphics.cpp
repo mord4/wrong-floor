@@ -61,7 +61,79 @@ const std::array<Ogre::ColourValue, 5> levelColours{
 
 bool hasLamp(const LevelMap& map, int x, int z)
 {
-    return map.cell(x, z) == '.' && (x + z) % 2 == 0;
+    return map.hasLamp(x, z);
+}
+
+void makeTerrainMaterials()
+{
+    auto& programs = Ogre::HighLevelGpuProgramManager::getSingleton();
+    auto vertex =
+        programs.createProgram("Backrooms/TerrainVP", "General", "glsl", Ogre::GPT_VERTEX_PROGRAM);
+    vertex->setSource(R"(#version 150
+in vec4 vertex;
+in vec4 colour;
+in vec2 uv0;
+uniform mat4 worldViewProj;
+uniform mat4 worldView;
+uniform vec4 darkZones[3];
+uniform float uvScale;
+out vec2 wallUV;
+out vec4 tint;
+out float fog;
+void main() {
+    gl_Position = worldViewProj * vertex;
+    float brightness = 1.0;
+    for (int i = 0; i < 3; ++i) {
+        float falloff = 1.0 - smoothstep(1.5, darkZones[i].z, distance(vertex.xz, darkZones[i].xy));
+        brightness *= 1.0 - 0.96 * darkZones[i].w * falloff;
+    }
+    tint = vec4(colour.rgb * brightness, colour.a);
+    wallUV = uv0 * uvScale;
+    fog = clamp((25.0 - abs((worldView * vertex).z)) / 15.0, 0.0, 1.0);
+}
+)");
+    vertex->load();
+    auto fragment = programs.createProgram("Backrooms/TerrainFP", "General", "glsl",
+                                           Ogre::GPT_FRAGMENT_PROGRAM);
+    fragment->setSource(R"(#version 150
+uniform sampler2D image;
+in vec2 wallUV;
+in vec4 tint;
+in float fog;
+out vec4 fragColour;
+void main() {
+    vec3 surface = texture(image, wallUV).rgb * tint.rgb;
+    fragColour = vec4(mix(vec3(0.16, 0.14, 0.08), surface, fog), 1.0);
+}
+)");
+    fragment->load();
+    Ogre::uint32 white = 0xffffffff;
+    Ogre::Image image;
+    image.loadDynamicImage(reinterpret_cast<Ogre::uchar*>(&white), 1, 1, Ogre::PF_BYTE_RGBA);
+    Ogre::TextureManager::getSingleton().loadImage("Backrooms/White", "General", image);
+    for (std::size_t i = 0; i < levelMaterials.size(); ++i) {
+        auto material = Ogre::MaterialManager::getSingleton().create(levelMaterials[i], "General");
+        auto* technique = material->getTechnique(0);
+        technique->setSchemeName(Ogre::RTShader::ShaderGenerator::DEFAULT_SCHEME_NAME);
+        auto* pass = technique->getPass(0);
+        pass->setLightingEnabled(false);
+        pass->setMaxSimultaneousLights(0);
+        pass->setVertexProgram("Backrooms/TerrainVP");
+        pass->setFragmentProgram("Backrooms/TerrainFP");
+        auto params = pass->getVertexProgramParameters();
+        params->setNamedAutoConstant("worldViewProj",
+                                     Ogre::GpuProgramParameters::ACT_WORLDVIEWPROJ_MATRIX);
+        params->setNamedAutoConstant("worldView", Ogre::GpuProgramParameters::ACT_WORLDVIEW_MATRIX);
+        params->setNamedConstant("uvScale", i == 0 ? 5.0f : 1.0f);
+        const std::array<float, 12> zones{0, 0, 5.8f, 0, 0, 0, 5.8f, 0, 0, 0, 5.8f, 0};
+        params->setNamedConstant("darkZones", zones.data(), 3, 4);
+        pass->getFragmentProgramParameters()->setNamedConstant("image", 0);
+        auto* unit =
+            pass->createTextureUnitState(i == 0 ? "backrooms-wall-diffuse.png" : "Backrooms/White");
+        unit->setTextureFiltering(Ogre::TFO_ANISOTROPIC);
+        unit->setTextureAnisotropy(8);
+        material->load();
+    }
 }
 
 struct LevelVertex {
@@ -233,9 +305,9 @@ void buildLevel(Ogre::SceneManager& scene, const LevelMap& map)
                                    Ogre::Vector3::NEGATIVE_UNIT_Y);
                         if (hasLamp(map, x, z)) {
                             batch.box(3, {map.worldX(x), 2.95f, map.worldZ(z)},
-                                      {1.4f, 0.08f, 0.6f});
+                                      {1.1f, 0.08f, 1.1f});
                             batch.box(4, {map.worldX(x), 2.9f, map.worldZ(z)},
-                                      {1.25f, 0.025f, 0.45f});
+                                      {0.94f, 0.025f, 0.94f});
                         }
                     }
                 }
@@ -267,26 +339,7 @@ Ogre::SceneNode* createBackroomsScene(Ogre::SceneManager& scene, Ogre::RenderWin
 
     Ogre::ResourceGroupManager::getSingleton().addResourceLocation("assets/textures/backrooms",
                                                                    "FileSystem", "General");
-    makeMaterial("Backrooms/Wallpaper", Ogre::ColourValue::White, false,
-                 "backrooms-wall-diffuse.png");
-    auto wallpaper = Ogre::MaterialManager::getSingleton().getByName("Backrooms/Wallpaper");
-    auto* texture = wallpaper->getTechnique(0)->getPass(0)->getTextureUnitState(0);
-    texture->setTextureAddressingMode(Ogre::TextureUnitState::TAM_WRAP);
-    texture->setTextureScale(0.2f, 0.2f);
-    texture->setTextureFiltering(Ogre::TFO_ANISOTROPIC);
-    texture->setTextureAnisotropy(8);
-    makeMaterial("Backrooms/Carpet", Ogre::ColourValue(0.35f, 0.29f, 0.14f));
-    makeMaterial("Backrooms/Ceiling", Ogre::ColourValue(0.66f, 0.64f, 0.48f));
-    makeMaterial("Backrooms/LampFrame", Ogre::ColourValue(0.18f, 0.18f, 0.14f));
-    makeMaterial("Backrooms/Lamp", Ogre::ColourValue(0.95f, 0.91f, 0.65f), true);
-
-    for (const auto& name : levelMaterials) {
-        auto* pass =
-            Ogre::MaterialManager::getSingleton().getByName(name)->getTechnique(0)->getPass(0);
-        pass->setLightingEnabled(false);
-        pass->setMaxSimultaneousLights(0);
-        pass->setVertexColourTracking(Ogre::TVC_DIFFUSE);
-    }
+    makeTerrainMaterials();
     buildLevel(scene, map);
     const Ogre::Vector3 start(map.worldX(map.elevatorColumn()), 1.7f,
                               map.worldZ(map.elevatorRow()));
@@ -309,7 +362,8 @@ Ogre::SceneNode* createBackroomsScene(Ogre::SceneManager& scene, Ogre::RenderWin
 }
 
 void updateSceneLighting(Ogre::SceneManager& scene, const LevelMap& map,
-                         const Ogre::Vector3& player, const Ogre::Vector3& creature)
+                         const Ogre::Vector3& player, const Ogre::Vector3& creature,
+                         const std::array<Ogre::Vector4, 3>& darkZones)
 {
     struct Candidate {
         float distance = std::numeric_limits<float>::max();
@@ -322,6 +376,13 @@ void updateSceneLighting(Ogre::SceneManager& scene, const LevelMap& map,
             if (!hasLamp(map, x, z))
                 continue;
             const Ogre::Vector3 position(map.worldX(x), 2.7f, map.worldZ(z));
+            bool powered = true;
+            for (const auto& zone : darkZones)
+                if (zone.w > 0.8f && std::abs(position.x - zone.x) < 0.1f &&
+                    std::abs(position.z - zone.y) < 0.1f)
+                    powered = false;
+            if (!powered)
+                continue;
             for (std::size_t group = 0; group < anchors.size(); ++group) {
                 const float distance = (position - anchors[group]).squaredLength();
                 const std::size_t begin = group * 4, end = begin + 4;
@@ -347,6 +408,188 @@ void updateSceneLighting(Ogre::SceneManager& scene, const LevelMap& map,
         if (node->getAttachedObject(0)->isVisible() != visible)
             node->getAttachedObject(0)->setVisible(visible);
     }
+}
+
+SceneEnvironment::SceneEnvironment(Ogre::SceneManager& manager, LevelMap& level)
+    : scene(manager), map(level)
+{
+    auto& resources = Ogre::ResourceGroupManager::getSingleton();
+    resources.addResourceLocation("assets/models/props", "FileSystem", "General");
+    resources.addResourceLocation("assets/textures/smiler", "FileSystem", "General");
+    makeMaterial("Props/Body", Ogre::ColourValue(1.0f, 0.94f, 0.72f), false, "body-0.png");
+    makeMaterial("Props/Chair", Ogre::ColourValue(0.82f, 0.8f, 0.68f), false, "chair-diffuse.png");
+    auto& shaders = Ogre::RTShader::ShaderGenerator::getSingleton();
+    const auto& scheme = Ogre::RTShader::ShaderGenerator::DEFAULT_SCHEME_NAME;
+    for (const auto& name : {"Props/Body", "Props/Chair"}) {
+        auto material = Ogre::MaterialManager::getSingleton().getByName(name);
+        shaders.validateMaterial(scheme, *material);
+        *material->getTechnique(0)->getPass(0) = *material->getTechnique(1)->getPass(0);
+    }
+    auto* props = scene.createStaticGeometry("LevelProps");
+    props->setRegionDimensions({12, 4, 12});
+    props->setCastShadows(false);
+    const auto addBody = [&](int x, int z, float yaw, Body::Pose pose) {
+        if (map.cell(x, z) != '.')
+            return;
+        const float px = map.worldX(x) + 0.65f, pz = map.worldZ(z) - 0.3f;
+        objects.push_back(std::make_unique<Body>(px, pz, yaw, pose));
+        if (pose == Body::Pose::OnChair)
+            objects.push_back(std::make_unique<Chair>(px, pz, yaw));
+    };
+    addBody(11, 3, 80, Body::Pose::Lying);
+    addBody(3, 5, -30, Body::Pose::Lying);
+    addBody(18, 8, 20, Body::Pose::Lying);
+    addBody(14, 12, 95, Body::Pose::OnChair);
+    for (auto [tx, tz] : {std::pair{7, 12}, {21, 14}}) {
+        float closest = std::numeric_limits<float>::max();
+        std::unique_ptr<Body> body;
+        for (auto [x, z] : map.reachableFloorCells(5))
+            for (auto [dx, dz] : {std::pair{1, 0}, {-1, 0}, {0, 1}, {0, -1}}) {
+                const float distance = (x - tx) * (x - tx) + (z - tz) * (z - tz);
+                if (!map.isWall(x + dx, z + dz) || distance >= closest)
+                    continue;
+                closest = distance;
+                const float yaw = std::atan2(-float(dx), -float(dz)) * 180 / Ogre::Math::PI;
+                body =
+                    std::make_unique<Body>(map.worldX(x) + dx * 1.25f, map.worldZ(z) + dz * 1.25f,
+                                           yaw, Body::Pose::AgainstWall);
+            }
+        if (body)
+            objects.push_back(std::move(body));
+    }
+    for (auto [x, z] : {std::pair{14, 2}, {2, 4}, {10, 7}, {17, 7}, {5, 9}, {22, 14}, {10, 16}})
+        if (map.cell(x, z) == '.')
+            objects.push_back(std::make_unique<Chair>(map.worldX(x) + 0.85f, map.worldZ(z) - 0.6f,
+                                                      float((x * 47 + z * 31) % 360)));
+    std::array<Ogre::Entity*, 4> models{
+        scene.createEntity("chair.mesh"), scene.createEntity("body-lying.mesh"),
+        scene.createEntity("body-wall.mesh"), scene.createEntity("body-chair.mesh")};
+    for (const auto& object : objects) {
+        const int model = object->kind() == ObjectKind::Chair
+                              ? 0
+                              : 1 + static_cast<int>(static_cast<const Body&>(*object).pose());
+        props->addEntity(models[model], {object->x(), 0.0f, object->z()},
+                         Ogre::Quaternion(Ogre::Degree(object->yaw()), Ogre::Vector3::UNIT_Y));
+        if (object->collisionRadius() > 0)
+            level.addObstacle(object->x(), object->z(), object->collisionRadius());
+    }
+    makeMaterial("Props/Blood", Ogre::ColourValue(0.095f, 0.008f, 0.004f), true);
+    auto* stains = scene.createManualObject("BloodStains");
+    stains->setCastShadows(false);
+    stains->begin("Props/Blood", Ogre::RenderOperation::OT_TRIANGLE_LIST);
+    unsigned int vertex = 0;
+    for (const auto& object : objects) {
+        if (object->kind() != ObjectKind::Body)
+            continue;
+        for (int patch = 0; patch < 3; ++patch) {
+            const float cx = object->x() + patch * 0.23f, cz = object->z() + patch * 0.34f;
+            const float radius = patch == 0 ? 0.47f : 0.13f;
+            stains->position(cx, 0.007f, cz);
+            stains->normal(Ogre::Vector3::UNIT_Y);
+            for (int i = 0; i <= 16; ++i) {
+                const float angle = i * Ogre::Math::TWO_PI / 16;
+                const float edge = radius * (1 + 0.17f * std::sin(i * 3.7f + cx));
+                stains->position(cx + std::cos(angle) * edge, 0.007f,
+                                 cz + std::sin(angle) * edge * 0.7f);
+                stains->normal(Ogre::Vector3::UNIT_Y);
+            }
+            for (unsigned int i = 0; i < 16; ++i)
+                stains->triangle(vertex, vertex + i + 2, vertex + i + 1);
+            vertex += 18;
+        }
+    }
+    stains->end();
+    scene.getRootSceneNode()->createChildSceneNode()->attachObject(stains);
+    props->build();
+    for (auto* model : models)
+        scene.destroyEntity(model);
+    makeMaterial("Smiler/Face", Ogre::ColourValue::White, true, "smiler.png");
+    auto material = Ogre::MaterialManager::getSingleton().getByName("Smiler/Face");
+    for (unsigned short t = 0; t < material->getNumTechniques(); ++t) {
+        auto* pass = material->getTechnique(t)->getPass(0);
+        pass->setLightingEnabled(false);
+        pass->setMaxSimultaneousLights(0);
+        pass->setVertexColourTracking(Ogre::TVC_DIFFUSE);
+        pass->setSceneBlending(Ogre::SBT_TRANSPARENT_ALPHA);
+        pass->setDepthWriteEnabled(false);
+        pass->setCullingMode(Ogre::CULL_NONE);
+        pass->setFog(true, Ogre::FOG_NONE);
+        pass->getTextureUnitState(0)->setTextureAddressingMode(Ogre::TextureUnitState::TAM_CLAMP);
+    }
+    const std::array<std::pair<int, int>, 3> targets{{{14, 4}, {6, 8}, {20, 14}}};
+    for (std::size_t i = 0; i < targets.size(); ++i) {
+        Ogre::Vector3 centre;
+        float closest = std::numeric_limits<float>::max();
+        const Ogre::Vector3 target(map.worldX(targets[i].first), 2.7f,
+                                   map.worldZ(targets[i].second));
+        for (int z = 2; z < map.height() - 1; ++z)
+            for (int x = 1; x < map.width() - 1; ++x) {
+                const Ogre::Vector3 position(map.worldX(x), 2.7f, map.worldZ(z));
+                const float distance = (position - target).squaredLength();
+                if (hasLamp(map, x, z) && distance < closest) {
+                    centre = position;
+                    closest = distance;
+                }
+            }
+        darkZones[i] = {centre.x, centre.z, 5.8f, 0};
+        auto* face = scene.createBillboardSet("Smiler" + std::to_string(i), 1);
+        face->setMaterialName("Smiler/Face");
+        face->setDefaultDimensions(1.55f, 0.78f);
+        face->setCastShadows(false);
+        smiles[i] = face->createBillboard({centre.x, 1.85f, centre.z + 0.5f},
+                                          Ogre::ColourValue(1, 1, 1, 0));
+        scene.getRootSceneNode()->createChildSceneNode()->attachObject(face);
+    }
+    for (std::size_t i = 0; i < levelMaterials.size(); ++i)
+        terrainParameters[i] = Ogre::MaterialManager::getSingleton()
+                                   .getByName(levelMaterials[i])
+                                   ->getTechnique(0)
+                                   ->getPass(0)
+                                   ->getVertexProgramParameters();
+    reset();
+}
+
+void SceneEnvironment::reset()
+{
+    elapsed = 0;
+    for (std::size_t i = 0; i < darkZones.size(); ++i) {
+        darkZones[i].w = 0;
+        smiles[i]->setColour(Ogre::ColourValue(1, 1, 1, 0));
+    }
+    std::array<float, 12> values{};
+    for (std::size_t i = 0; i < darkZones.size(); ++i)
+        for (int j = 0; j < 4; ++j)
+            values[i * 4 + j] = darkZones[i][j];
+    for (auto& parameters : terrainParameters)
+        parameters->setNamedConstant("darkZones", values.data(), 3, 4);
+}
+
+void SceneEnvironment::update(float dt, const Ogre::Vector3& player, const Ogre::Vector3& creature,
+                              bool active)
+{
+    if (active)
+        elapsed += dt;
+    std::array<float, 12> values{};
+    for (std::size_t i = 0; i < darkZones.size(); ++i) {
+        const float time = std::fmod(std::max(0.0f, elapsed - 8 - i * 7), 29.0f);
+        float darkness = 0;
+        if (active && time > 0 && time < 6.5f) {
+            darkness = std::min({1.0f, time * 3, (6.5f - time) * 2});
+            if (time < 0.8f)
+                darkness *= 0.5f + 0.5f * std::sin(time * 48);
+        }
+        darkZones[i].w = darkness;
+        const auto delta = player - smiles[i]->getPosition();
+        const float distance = delta.length();
+        const float fade = std::clamp(std::min(time - 1.2f, 6.1f - time) * 2, 0.0f, 1.0f);
+        const float opacity = active && distance > 2.3f && distance < 18 ? darkness * fade : 0;
+        smiles[i]->setColour(Ogre::ColourValue(1, 1, 1, opacity));
+        for (int j = 0; j < 4; ++j)
+            values[i * 4 + j] = darkZones[i][j];
+    }
+    for (auto& parameters : terrainParameters)
+        parameters->setNamedConstant("darkZones", values.data(), 3, 4);
+    updateSceneLighting(scene, map, player, creature, darkZones);
 }
 
 FuseGraphics::FuseGraphics(Ogre::SceneManager& scene, Ogre::SceneNode& viewNode,
@@ -379,7 +622,7 @@ FuseGraphics::FuseGraphics(Ogre::SceneManager& scene, Ogre::SceneNode& viewNode,
             panelNode);
         installedModels[i] = fuseModel(scene, *panelNode, "InstalledFuse" + id, {slotX, 0, 0.15f});
         floorModels[i] = fuseModel(scene, *scene.getRootSceneNode(), "FloorFuse" + id,
-                                   {fuses[i].x, 0.17f, fuses[i].z});
+                                   {fuses[i].x(), 0.17f, fuses[i].z()});
     }
     carriedModel = fuseModel(scene, viewNode, "CarriedFuse", {0.25f, -0.16f, -0.65f});
     carriedModel->roll(Ogre::Degree(-12));
@@ -390,10 +633,10 @@ void FuseGraphics::sync(const std::array<Fuse, 3>& fuses)
 {
     bool carrying = false;
     for (std::size_t i = 0; i < fuses.size(); ++i) {
-        floorModels[i]->setPosition(fuses[i].x, 0.17f, fuses[i].z);
-        floorModels[i]->setVisible(fuses[i].state == FuseState::OnFloor);
-        installedModels[i]->setVisible(fuses[i].state == FuseState::Installed);
-        carrying = carrying || fuses[i].state == FuseState::Carried;
+        floorModels[i]->setPosition(fuses[i].x(), 0.17f, fuses[i].z());
+        floorModels[i]->setVisible(fuses[i].state() == FuseState::OnFloor);
+        installedModels[i]->setVisible(fuses[i].state() == FuseState::Installed);
+        carrying = carrying || fuses[i].state() == FuseState::Carried;
     }
     carriedModel->setVisible(carrying);
 }
@@ -524,12 +767,31 @@ float Elevator::cameraShake() const
 }
 
 CreatureGraphics::CreatureGraphics(Ogre::SceneManager& scene, const LevelMap& map)
+    : CreatureGraphics(scene, map, CreatureKind::Wendigo)
 {
-    Ogre::ResourceGroupManager::getSingleton().addResourceLocation("assets/models/wendigo",
-                                                                   "FileSystem", "General");
-    makeMaterial("Wendigo/Material0", Ogre::ColourValue::White, false, "wendigo-0.png");
-    makeMaterial("Wendigo/Material1", Ogre::ColourValue::White, false, "wendigo-1.png");
-    entity = scene.createEntity("BackroomsCreature", "wendigo-rigged.mesh");
+}
+
+CreatureGraphics::CreatureGraphics(Ogre::SceneManager& scene, const LevelMap& map,
+                                   CreatureKind type)
+    : kind(type)
+{
+    const bool bacteria = kind == CreatureKind::Bacteria;
+    Ogre::ResourceGroupManager::getSingleton().addResourceLocation(
+        bacteria ? "assets/models/bacteria" : "assets/models/wendigo", "FileSystem", "General");
+    if (bacteria) {
+        makeMaterial("Bacteria/Skin", Ogre::ColourValue(0.035f, 0.038f, 0.03f));
+        auto* pass = Ogre::MaterialManager::getSingleton()
+                         .getByName("Bacteria/Skin")
+                         ->getTechnique(0)
+                         ->getPass(0);
+        pass->setSpecular(0.22f, 0.24f, 0.2f, 1);
+        pass->setShininess(56);
+    } else {
+        makeMaterial("Wendigo/Material0", Ogre::ColourValue::White, false, "wendigo-0.png");
+        makeMaterial("Wendigo/Material1", Ogre::ColourValue::White, false, "wendigo-1.png");
+    }
+    entity = scene.createEntity(bacteria ? "BackroomsBacteria" : "BackroomsCreature",
+                                bacteria ? "bacteria.mesh" : "wendigo-rigged.mesh");
     Ogre::RTShader::HardwareSkinningFactory::prepareEntityForSkinning(entity);
     auto& shaders = Ogre::RTShader::ShaderGenerator::getSingleton();
     for (unsigned int i = 0; i < entity->getNumSubEntities(); ++i) {
@@ -538,15 +800,18 @@ CreatureGraphics::CreatureGraphics(Ogre::SceneManager& scene, const LevelMap& ma
                                              *material, 0);
         state->addTemplateSubRenderState(shaders.createSubRenderState("SGX_HardwareSkinning"));
     }
-    creatureNode = scene.getRootSceneNode()->createChildSceneNode("CreatureNode");
+    creatureNode =
+        scene.getRootSceneNode()->createChildSceneNode(bacteria ? "BacteriaNode" : "CreatureNode");
 
     const auto candidates = map.reachableFloorCells(3);
     if (candidates.empty())
         throw std::runtime_error("No reachable creature spawn point");
-    const auto [spawnX, spawnZ] = candidates.back();
+    const auto [spawnX, spawnZ] =
+        candidates[bacteria ? candidates.size() / 2 : candidates.size() - 1];
     creatureNode->setPosition(map.worldX(spawnX), 0, map.worldZ(spawnZ));
     creatureNode->yaw(Ogre::Degree(180));
-    modelNode = creatureNode->createChildSceneNode("CreatureModelNode");
+    modelNode =
+        creatureNode->createChildSceneNode(bacteria ? "BacteriaModelNode" : "CreatureModelNode");
     modelNode->attachObject(entity);
 
     entity->getMesh()->_setBounds(Ogre::AxisAlignedBox(-1.35f, -0.02f, -1.25f, 1.35f, 2.95f, 1.25f),
@@ -568,19 +833,63 @@ CreatureGraphics::CreatureGraphics(Ogre::SceneManager& scene, const LevelMap& ma
                     Ogre::Quaternion(Ogre::Degree(angles[i].z), Ogre::Vector3::UNIT_Z));
             }
         };
-        track("Chest", {{{0, 0, 0}, {-10, 0, 0}, {12, 0, 0}, {20, 0, 0}, {16, 0, 0}, {16, 0, 0}}});
-        track("Neck", {{{0, 0, 0}, {4, -8, -12}, {6, 10, 14}, {10, 0, -10}, {8, 0, 6}, {8, 0, 6}}});
-        track("Head", {{{0, 0, 0}, {-5, 0, -8}, {12, 0, 12}, {18, 0, -6}, {15, 0, 5}, {15, 0, 5}}});
-        track(
-            "UpperArm.L",
-            {{{0, 0, 0}, {20, 0, -10}, {-82, 0, -14}, {-110, 0, -8}, {-95, 0, -8}, {-95, 0, -8}}});
-        track(
-            "UpperArm.R",
-            {{{0, 0, 0}, {14, 0, 12}, {-95, 0, 16}, {-115, 0, 10}, {-100, 0, 10}, {-100, 0, 10}}});
-        track("Forearm.L",
-              {{{0, 0, 0}, {-15, 0, 0}, {-35, 0, 0}, {-10, 0, 0}, {-20, 0, 0}, {-20, 0, 0}}});
-        track("Forearm.R",
-              {{{0, 0, 0}, {-20, 0, 0}, {-40, 0, 0}, {-12, 0, 0}, {-25, 0, 0}, {-25, 0, 0}}});
+        if (bacteria) {
+            track("Chest",
+                  {{{0, 0, 0}, {-18, 0, 20}, {18, 0, -12}, {30, 0, 12}, {22, 0, -7}, {22, 0, -7}}});
+            track(
+                "Neck",
+                {{{0, 0, 0}, {0, 20, -28}, {8, -12, 34}, {20, 12, -30}, {12, 0, 16}, {12, 0, 16}}});
+            track("Head", {{{0, 0, 0},
+                            {0, -10, 22},
+                            {15, 20, -36},
+                            {20, -10, 28},
+                            {15, 0, -18},
+                            {15, 0, -18}}});
+            track("UpperArm.L", {{{0, 0, 0},
+                                  {10, 0, -20},
+                                  {-115, 0, -15},
+                                  {-140, 0, -10},
+                                  {-120, 0, -10},
+                                  {-120, 0, -10}}});
+            track("UpperArm.R", {{{0, 0, 0},
+                                  {20, 0, 18},
+                                  {-130, 0, 20},
+                                  {-145, 0, 15},
+                                  {-120, 0, 15},
+                                  {-120, 0, 15}}});
+            track("Forearm.L", {{{0, 0, 0},
+                                 {-30, 0, -10},
+                                 {-50, 0, 15},
+                                 {-20, 0, -12},
+                                 {-25, 0, 0},
+                                 {-25, 0, 0}}});
+            track(
+                "Forearm.R",
+                {{{0, 0, 0}, {-20, 0, 12}, {-40, 0, -12}, {-10, 0, 15}, {-20, 0, 0}, {-20, 0, 0}}});
+        } else {
+            track("Chest",
+                  {{{0, 0, 0}, {-10, 0, 0}, {12, 0, 0}, {20, 0, 0}, {16, 0, 0}, {16, 0, 0}}});
+            track("Neck",
+                  {{{0, 0, 0}, {4, -8, -12}, {6, 10, 14}, {10, 0, -10}, {8, 0, 6}, {8, 0, 6}}});
+            track("Head",
+                  {{{0, 0, 0}, {-5, 0, -8}, {12, 0, 12}, {18, 0, -6}, {15, 0, 5}, {15, 0, 5}}});
+            track("UpperArm.L", {{{0, 0, 0},
+                                  {20, 0, -10},
+                                  {-82, 0, -14},
+                                  {-110, 0, -8},
+                                  {-95, 0, -8},
+                                  {-95, 0, -8}}});
+            track("UpperArm.R", {{{0, 0, 0},
+                                  {14, 0, 12},
+                                  {-95, 0, 16},
+                                  {-115, 0, 10},
+                                  {-100, 0, 10},
+                                  {-100, 0, 10}}});
+            track("Forearm.L",
+                  {{{0, 0, 0}, {-15, 0, 0}, {-35, 0, 0}, {-10, 0, 0}, {-20, 0, 0}, {-20, 0, 0}}});
+            track("Forearm.R",
+                  {{{0, 0, 0}, {-20, 0, 0}, {-40, 0, 0}, {-12, 0, 0}, {-25, 0, 0}, {-25, 0, 0}}});
+        }
     }
     entity->refreshAvailableAnimationState();
     playAnimation("Idle");
@@ -673,7 +982,13 @@ void CreatureGraphics::updateCapture(float time, float dt)
 {
     float t = std::clamp((time - 0.18f) / 0.42f, 0.0f, 1.0f);
     t = t * t * (3 - 2 * t);
-    creatureNode->setPosition(captureStart + captureDirection * captureDistance * t);
+    const float twitch =
+        kind == CreatureKind::Bacteria
+            ? std::sin(time * 31) * 0.025f * std::sin(std::min(time, 1.0f) * Ogre::Math::PI)
+            : 0;
+    const auto side = captureDirection.crossProduct(Ogre::Vector3::UNIT_Y);
+    creatureNode->setPosition(captureStart + captureDirection * captureDistance * t +
+                              side * twitch);
     creatureNode->setOrientation(Ogre::Quaternion::Slerp(
         std::min(time / 0.2f, 1.0f), creatureNode->getOrientation(), captureFacing, true));
     update(dt);

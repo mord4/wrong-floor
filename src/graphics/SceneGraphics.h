@@ -2,14 +2,35 @@
 #include "GameState.h"
 #include "LevelMap.h"
 #include <Ogre.h>
+#include <memory>
+#include <vector>
 
 class CreatureAI;
+enum class CreatureKind { Wendigo, Bacteria };
 
 Ogre::SceneNode* createBackroomsScene(Ogre::SceneManager& scene, Ogre::RenderWindow& window,
                                       const LevelMap& map);
 
 void updateSceneLighting(Ogre::SceneManager& scene, const LevelMap& map,
-                         const Ogre::Vector3& player, const Ogre::Vector3& creature);
+                         const Ogre::Vector3& player, const Ogre::Vector3& creature,
+                         const std::array<Ogre::Vector4, 3>& darkZones = {});
+
+class SceneEnvironment
+{
+  public:
+    SceneEnvironment(Ogre::SceneManager& scene, LevelMap& map);
+    void update(float dt, const Ogre::Vector3& player, const Ogre::Vector3& creature, bool active);
+    void reset();
+
+  private:
+    Ogre::SceneManager& scene;
+    const LevelMap& map;
+    std::vector<std::unique_ptr<GameObject>> objects;
+    float elapsed = 0;
+    std::array<Ogre::Vector4, 3> darkZones{};
+    std::array<Ogre::Billboard*, 3> smiles{};
+    std::array<Ogre::GpuProgramParametersSharedPtr, 5> terrainParameters;
+};
 
 class FuseGraphics
 {
@@ -62,15 +83,18 @@ class CreatureGraphics
 {
   public:
     CreatureGraphics(Ogre::SceneManager& scene, const LevelMap& map);
+    CreatureGraphics(Ogre::SceneManager& scene, const LevelMap& map, CreatureKind kind);
     void sync(const CreatureAI& ai, float dt);
     void update(float dt);
     bool playAnimation(const Ogre::String& name);
     void beginCapture(const Ogre::Vector3& player);
     void updateCapture(float time, float dt);
     void reset(const CreatureAI& ai);
+    float captureFocusHeight() const { return kind == CreatureKind::Bacteria ? 2.4f : 2.0f; }
     Ogre::SceneNode* node() const { return creatureNode; }
 
   private:
+    CreatureKind kind = CreatureKind::Wendigo;
     Ogre::Entity* entity;
     Ogre::SceneNode* creatureNode;
     Ogre::AnimationState* animation = nullptr;

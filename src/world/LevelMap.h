@@ -21,12 +21,20 @@ class LevelMap
     float worldZ(int row) const { return (row - (height() - 1) / 2.0f) * cellSize; }
     std::vector<std::pair<int, int>> reachableFloorCells(int minimumSteps) const;
     bool canStand(float x, float z, float radius) const;
+    bool hasLamp(int column, int row) const;
 
+    void addObstacle(float x, float z, float radius);
+    bool canPassProps(float ax, float az, float bx, float bz, float radius) const;
     int columnAt(float x) const;
     int rowAt(float z) const;
 
   private:
+    struct Obstacle {
+        float x, z, radius;
+    };
+    std::vector<Obstacle> obstacles;
     std::vector<std::string> rows;
+    std::vector<bool> lamps;
     int startX = -1;
     int startZ = -1;
 };

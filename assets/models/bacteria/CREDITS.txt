@@ -1,0 +1,12 @@
+"Bacteria - Kane PIxels Backrooms" by Roman Trace
+https://sketchfab.com/3d-models/bacteria-kane-pixels-backrooms-1fb71d64d7164ae8b6271922b3378e0b
+License: Creative Commons Attribution 4.0 International (CC BY 4.0)
+https://creativecommons.org/licenses/by/4.0/
+Downloaded from the public Objaverse dataset:
+https://huggingface.co/datasets/allenai/objaverse/resolve/main/glbs/000-070/1fb71d64d7164ae8b6271922b3378e0b.glb
+
+Adapted for Wrong Floor: baked scene transforms, normalized height to 2.65 m,
+merged geometry and converted to Ogre mesh. The source mesh has no animation.
+An 18-bone rig, vertex weights and distinct Idle, Walk and Run clips were added
+for the project. Catch is generated at runtime. Original geometry is retained.
+This is a fan-made model, not an official Kane Pixels asset.

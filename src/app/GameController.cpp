@@ -11,6 +11,8 @@ void GameController::updateWalkingCamera(float distance, float dt, bool sprintin
     const float fatigue = condition.fatigue();
     breathPhase = std::fmod(breathPhase + dt * (2.5f + 3 * fatigue), Ogre::Math::TWO_PI);
     Ogre::Vector3 target(0, std::sin(breathPhase) * 0.008f * fatigue, 0);
+    if (leftCtrlHeld || rightCtrlHeld)
+        target.y -= 0.65f;
     float pitch = std::sin(breathPhase) * 0.12f * fatigue;
     float roll = 0;
     if (walking) {
@@ -37,7 +39,7 @@ void GameController::beginCapture()
     phase = Phase::Capturing;
     captureTime = 0;
     capturePosition = captureDestination = playerNode->getPosition();
-    auto retreat = capturePosition - creature.node()->getPosition();
+    auto retreat = capturePosition - creatures[attacker].node()->getPosition();
     retreat.y = 0;
     if (retreat.normalise() > 0.001f) {
         for (int step = 1; step <= 9; ++step) {
@@ -48,12 +50,12 @@ void GameController::beginCapture()
         }
     }
     captureOrientation = playerNode->getOrientation() * viewNode->getOrientation();
-    forward = backward = left = right = leftShiftHeld = rightShiftHeld = false;
+    forward = backward = left = right = leftShiftHeld = rightShiftHeld = leftCtrlHeld = rightCtrlHeld = false;
     viewNode->setPosition(Ogre::Vector3::ZERO);
     viewNode->setOrientation(Ogre::Quaternion::IDENTITY);
     playerNode->setOrientation(captureOrientation);
     fuseGraphics.hideCarried();
-    creature.beginCapture(captureDestination);
+    creatures[attacker].beginCapture(captureDestination);
     hud.reset();
     app.setWindowGrab(true);
 }
@@ -61,8 +63,9 @@ void GameController::beginCapture()
 void GameController::updateCapture(float dt)
 {
     captureTime += dt;
-    creature.updateCapture(captureTime, dt);
-    const auto head = creature.node()->getPosition() + Ogre::Vector3(0, 2.0f, 0);
+    creatures[attacker].updateCapture(captureTime, dt);
+    const auto head = creatures[attacker].node()->getPosition() +
+                      Ogre::Vector3(0, creatures[attacker].captureFocusHeight(), 0);
     float retreat = std::clamp(captureTime / 0.28f, 0.0f, 1.0f);
     retreat = retreat * retreat * (3 - 2 * retreat);
     const auto bodyPosition = capturePosition + (captureDestination - capturePosition) * retreat -
@@ -98,12 +101,16 @@ void GameController::restart()
 {
     session = GameSession(placeFuses(map, std::random_device{}()));
     fuseGraphics.sync(session.fuses());
-    creatureAI.reset(creatureSpawn);
-    creature.reset(creatureAI);
+    for (std::size_t i = 0; i < creatures.size(); ++i) {
+        creatureAIs[i].reset(creatureSpawns[i]);
+        creatures[i].reset(creatureAIs[i]);
+    }
+    attacker = 0;
+    environment.reset();
     elevator.reset();
     condition = PlayerCondition{};
     phase = Phase::Playing;
-    forward = backward = left = right = leftShiftHeld = rightShiftHeld = false;
+    forward = backward = left = right = leftShiftHeld = rightShiftHeld = leftCtrlHeld = rightCtrlHeld = false;
     leftAltHeld = rightAltHeld = false;
     walkPhase = breathPhase = pitchAngle = cameraPitch = cameraRoll = captureTime = 0;
     playerNode->setPosition(elevator.spawnPosition());
@@ -126,7 +133,7 @@ bool GameController::withinReach(float x, float z, float radius) const
 bool GameController::tryPickFuse(int index)
 {
     const auto& fuse = session.fuses()[index];
-    if (!withinReach(fuse.x, fuse.z, 1.2f) || !session.pickUp(index))
+    if (!withinReach(fuse.x(), fuse.z(), 1.2f) || !session.pickUp(index))
         return false;
     fuseGraphics.sync(session.fuses());
     return true;
@@ -170,7 +177,7 @@ void GameController::updateHud()
     std::string hint;
     const auto& panel = fuseGraphics.panelPosition();
     for (const auto& fuse : session.fuses())
-        if (fuse.state == FuseState::OnFloor && withinReach(fuse.x, fuse.z, 1.2f)) {
+        if (fuse.state() == FuseState::OnFloor && withinReach(fuse.x(), fuse.z(), 1.2f)) {
             hint = session.carriedIndex() == -1 ? "E — взять предохранитель" : "Руки заняты";
             break;
         }
@@ -190,15 +197,17 @@ void GameController::updateHud()
 
 GameController::GameController(Ogre::SceneNode* node, Ogre::SceneNode* view,
                                const LevelMap& levelMap, GameSession& gameSession,
-                               FuseGraphics& graphics, CreatureGraphics& creatureModel,
-                               CreatureAI& ai, Elevator& lift, GameHud& gameHud,
+                               FuseGraphics& graphics, std::array<CreatureGraphics, 2>& models,
+                               std::array<CreatureAI, 2>& ais, SceneEnvironment& surroundings,
+                               Elevator& lift, GameHud& gameHud,
                                OgreBites::ApplicationContext& context)
     : playerNode(node), map(levelMap), viewNode(view),
       camera(node->getCreator()->getCamera("PlayerCamera")), session(gameSession),
-      fuseGraphics(graphics), creature(creatureModel), creatureAI(ai), elevator(lift), hud(gameHud),
-      app(context)
+      fuseGraphics(graphics), creatures(models), creatureAIs(ais), environment(surroundings),
+      elevator(lift), hud(gameHud), app(context)
 {
-    creatureSpawn = creatureAI.currentPosition();
+    for (std::size_t i = 0; i < creatures.size(); ++i)
+        creatureSpawns[i] = creatureAIs[i].currentPosition();
     hud.showIntroTitle();
 }
 
@@ -251,6 +260,14 @@ bool GameController::keyPressed(const OgreBites::KeyboardEvent& evt)
         return true;
     }
 
+    if (evt.keysym.sym == SDLK_LCTRL || evt.keysym.sym == SDLK_RCTRL) {
+        if (evt.keysym.sym == SDLK_LCTRL)
+            leftCtrlHeld = true;
+        else
+            rightCtrlHeld = true;
+        return true;
+    }
+
     if (elevator.isCinematic())
         return true;
 
@@ -263,7 +280,7 @@ bool GameController::keyPressed(const OgreBites::KeyboardEvent& evt)
             tryInsertFuse();
         } else {
             for (int i = 0; i < static_cast<int>(session.fuses().size()); ++i)
-                if (session.fuses()[i].state == FuseState::OnFloor && tryPickFuse(i))
+                if (session.fuses()[i].state() == FuseState::OnFloor && tryPickFuse(i))
                     break;
         }
     }
@@ -278,6 +295,14 @@ bool GameController::keyReleased(const OgreBites::KeyboardEvent& evt)
             leftShiftHeld = false;
         else
             rightShiftHeld = false;
+        return true;
+    }
+
+    if (evt.keysym.sym == SDLK_LCTRL || evt.keysym.sym == SDLK_RCTRL) {
+        if (evt.keysym.sym == SDLK_LCTRL)
+            leftCtrlHeld = false;
+        else
+            rightCtrlHeld = false;
         return true;
     }
 
@@ -302,8 +327,14 @@ bool GameController::frameRenderingQueued(const Ogre::FrameEvent& evt)
         return true;
 
     const float creatureDt = std::clamp(evt.timeSinceLastFrame, 0.0f, 0.05f);
-    updateSceneLighting(*playerNode->getCreator(), map, playerNode->getPosition(),
-                        creature.node()->getPosition());
+    std::size_t nearest = attacker;
+    if (phase == Phase::Playing &&
+        playerNode->getPosition().squaredDistance(creatures[1 - nearest].node()->getPosition()) <
+            playerNode->getPosition().squaredDistance(creatures[nearest].node()->getPosition()))
+        nearest = 1 - nearest;
+    environment.update(creatureDt, playerNode->getPosition(),
+                       creatures[nearest].node()->getPosition(),
+                       phase == Phase::Playing && !elevator.isCinematic());
     if (phase == Phase::Capturing) {
         updateCapture(creatureDt);
         return true;
@@ -318,8 +349,10 @@ bool GameController::frameRenderingQueued(const Ogre::FrameEvent& evt)
     if (cinematic) {
         condition.update(creatureDt, false);
         hud.setBreath(condition.fatigue());
-        creature.playAnimation("Idle");
-        creature.update(creatureDt);
+        for (auto& model : creatures) {
+            model.playAnimation("Idle");
+            model.update(creatureDt);
+        }
         auto position = playerNode->getPosition();
         const auto liftPhase = elevator.currentPhase();
         if (liftPhase == Elevator::Phase::Boarding || liftPhase == Elevator::Phase::Closing ||
@@ -350,13 +383,14 @@ bool GameController::frameRenderingQueued(const Ogre::FrameEvent& evt)
 
     Ogre::Vector3 direction(right - left, 0, backward - forward);
     const Ogre::Vector3 previousPosition = playerNode->getPosition();
-    const bool sprinting = (leftShiftHeld || rightShiftHeld) && condition.canSprint();
+    const bool crouching = leftCtrlHeld || rightCtrlHeld;
+    const bool sprinting = !crouching && (leftShiftHeld || rightShiftHeld) && condition.canSprint();
 
     if (direction.squaredLength() > 0) {
         direction.normalise();
 
         const float dt = std::min(evt.timeSinceLastFrame, 0.05f);
-        const float movementSpeed = sprinting ? sprintSpeed : speed;
+        const float movementSpeed = crouching ? 1.4f : (sprinting ? sprintSpeed : speed);
         const Ogre::Vector3 movement =
             (playerNode->getOrientation() * direction) * movementSpeed * dt;
 
@@ -378,14 +412,17 @@ bool GameController::frameRenderingQueued(const Ogre::FrameEvent& evt)
     condition.update(creatureDt, sprinting && distance > 0.00001f);
     updateWalkingCamera(distance, creatureDt, sprinting);
     const auto playerPosition = playerNode->getPosition();
-    creatureAI.update(creatureDt, {playerPosition.x, playerPosition.z});
-    creature.sync(creatureAI, creatureDt);
-    creature.update(creatureDt);
-    const auto delta = creature.node()->getPosition() - playerPosition;
-    if (delta.x * delta.x + delta.z * delta.z <= 1.05f * 1.05f &&
-        creatureAI.canSeePlayer({playerPosition.x, playerPosition.z})) {
-        beginCapture();
-        return true;
+    for (std::size_t i = 0; i < creatures.size(); ++i) {
+        creatureAIs[i].update(creatureDt, {playerPosition.x, playerPosition.z});
+        creatures[i].sync(creatureAIs[i], creatureDt);
+        creatures[i].update(creatureDt);
+        const auto delta = creatures[i].node()->getPosition() - playerPosition;
+        if (delta.x * delta.x + delta.z * delta.z <= 1.05f * 1.05f &&
+            creatureAIs[i].canSeePlayer({playerPosition.x, playerPosition.z})) {
+            attacker = i;
+            beginCapture();
+            return true;
+        }
     }
     updateHud();
     return true;
