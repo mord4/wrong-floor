@@ -51,14 +51,8 @@ char LevelMap::cell(int column, int row) const
 
 bool LevelMap::canStand(float x, float z, float radius) const
 {
-    const float originX = worldX(0) - cellSize / 2;
-    const float originZ = worldZ(0) - cellSize / 2;
-
-    const int minColumn = static_cast<int>(std::floor((x - radius - originX) / cellSize));
-    const int maxColumn = static_cast<int>(std::floor((x + radius - originX) / cellSize));
-
-    const int minRow = static_cast<int>(std::floor((z - radius - originZ) / cellSize));
-    const int maxRow = static_cast<int>(std::floor((z + radius - originZ) / cellSize));
+    const int minColumn = columnAt(x - radius), maxColumn = columnAt(x + radius);
+    const int minRow = rowAt(z - radius), maxRow = rowAt(z + radius);
 
     for (int row = minRow; row <= maxRow; row++) {
         for (int col = minColumn; col <= maxColumn; col++)
@@ -94,4 +88,16 @@ std::vector<std::pair<int, int>> LevelMap::reachableFloorCells(int minimumSteps)
         }
     }
     return result;
+}
+
+int LevelMap::columnAt(float x) const
+{
+    float originX = worldX(0) - cellSize / 2;
+    return static_cast<int>(std::floor((x - originX) / cellSize));
+}
+
+int LevelMap::rowAt(float z) const
+{
+    float originZ = worldZ(0) - cellSize / 2;
+    return static_cast<int>(std::floor((z - originZ) / cellSize));
 }

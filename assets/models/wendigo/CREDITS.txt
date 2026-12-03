@@ -13,3 +13,5 @@ The original model has no skeleton or animation clips. An 18-bone rig,
 anatomical vertex weights and in-place Idle, Walk and Run clips were authored
 for this laboratory project. These are basic procedural animation curves,
 not motion capture or original DannyAg clips.
+
+A short procedural Catch clip is generated at runtime for the capture sequence.

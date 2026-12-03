@@ -22,6 +22,9 @@ class LevelMap
     std::vector<std::pair<int, int>> reachableFloorCells(int minimumSteps) const;
     bool canStand(float x, float z, float radius) const;
 
+    int columnAt(float x) const;
+    int rowAt(float z) const;
+
   private:
     std::vector<std::string> rows;
     int startX = -1;

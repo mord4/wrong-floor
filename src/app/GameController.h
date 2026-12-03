@@ -1,10 +1,11 @@
 #pragma once
-#include "CreatureGraphics.h"
-#include "Elevator.h"
-#include "FuseGraphics.h"
+
+#include "CreatureAI.h"
 #include "GameHud.h"
-#include "GameSession.h"
+#include "GameState.h"
 #include "LevelMap.h"
+#include "SceneGraphics.h"
+
 #include <Ogre.h>
 #include <OgreApplicationContext.h>
 
@@ -13,8 +14,8 @@ class GameController : public OgreBites::InputListener, public Ogre::FrameListen
   public:
     GameController(Ogre::SceneNode* node, Ogre::SceneNode* view, const LevelMap& levelMap,
                    GameSession& gameSession, FuseGraphics& graphics,
-                   CreatureGraphics& creatureModel, Elevator& lift, GameHud& gameHud,
-                   OgreBites::ApplicationContext& context);
+                   CreatureGraphics& creatureModel, CreatureAI& ai, Elevator& lift,
+                   GameHud& gameHud, OgreBites::ApplicationContext& context);
 
     bool keyPressed(const OgreBites::KeyboardEvent& evt) override;
 
@@ -25,11 +26,15 @@ class GameController : public OgreBites::InputListener, public Ogre::FrameListen
     bool mouseMoved(const OgreBites::MouseMotionEvent& evt) override;
 
   private:
+    enum class Phase { Playing, Capturing, Lost, Won };
+    Phase phase = Phase::Playing;
     Ogre::SceneNode* playerNode;
     const LevelMap& map;
     float speed = 3.0f;
+    float sprintSpeed = 5.4f;
 
     Ogre::SceneNode* viewNode;
+    Ogre::Camera* camera;
     float pitchAngle = 0.0f;
     float sensitivity = 0.12f;
 
@@ -37,28 +42,43 @@ class GameController : public OgreBites::InputListener, public Ogre::FrameListen
     bool backward = false;
     bool left = false;
     bool right = false;
+    bool leftShiftHeld = false;
+    bool rightShiftHeld = false;
 
     GameSession& session;
     FuseGraphics& fuseGraphics;
     CreatureGraphics& creature;
+    CreatureAI& creatureAI;
     Elevator& elevator;
     GameHud& hud;
     OgreBites::ApplicationContext& app;
-    bool won = false;
+    PlayerCondition condition;
+    CreaturePosition creatureSpawn;
     bool leftAltHeld = false;
     bool rightAltHeld = false;
     Ogre::Vector3 boardingStart;
     Ogre::Quaternion boardingOrientation;
     float boardingPitch = 0;
     float walkPhase = 0;
+    float breathPhase = 0;
+    float cameraPitch = 0;
+    float cameraRoll = 0;
+    float captureTime = 0;
+    Ogre::Vector3 capturePosition;
+    Ogre::Vector3 captureDestination;
+    Ogre::Quaternion captureOrientation;
 
-    void updateWalkingCamera(float distance, float dt);
+    void updateWalkingCamera(float distance, float dt, bool sprinting);
+    void beginCapture();
+    void updateCapture(float dt);
+    void restart();
 
-    bool tryPickFuse(const float dx, const float dz, const int i);
+    bool withinReach(float x, float z, float radius) const;
+    bool tryPickFuse(int index);
 
-    bool tryInsertFuse(const float dx, const float dz);
+    bool tryInsertFuse();
 
-    bool isElevatorPowered() const;
+    void setMovementKey(int key, bool pressed);
 
     Ogre::Vector3 gazeDirection() const;
 

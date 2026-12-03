@@ -10,9 +10,12 @@ at a time, return it to the panel inside the cabin, then press the elevator butt
 
 The prototype includes sliding elevator doors, arrival and departure sequences,
 a fading title, textured walls, contextual interaction prompts and an animated
-Wendigo. The level layout is fixed; fuse positions change each run. The creature
-currently plays its idle animation. Patrol, pursuit and procedural level generation
-are planned.
+Wendigo. The test level is 25 × 19 cells (75 × 57 metres), with narrow corridors
+and passages two or three cells wide. Its layout is fixed; fuse positions change
+each run. The creature
+patrols the corridors, pursues a visible player and searches the last known cell
+after losing sight. Its movement pauses during elevator sequences. Procedural
+level generation is planned.
 
 ## Build and run
 
@@ -53,59 +56,70 @@ from the project root after changing code or assets. An existing Ogre SDK can be
 | --- | --- |
 | W / A / S / D | Move |
 | Mouse | Look around |
+| Hold either Shift | Sprint while stamina is available |
 | E | Pick up a fuse, install it in the panel, or press the elevator button |
 | Hold either Alt | Release the cursor |
+| R | Restart after defeat or victory |
 | Esc | Exit |
 
 Prompts appear near interactive objects. Arrival and departure take five seconds
 each. During departure the camera moves to the cabin centre before the doors close.
 
+A full stamina reserve allows about six seconds of sprinting. Recovery starts
+1.25 seconds after the last sprint, including while walking. Exhaustion locks
+sprinting until stamina reaches 35%. Walking has light camera sway; sprinting
+has stronger movement. Fatigue adds a subtle pale haze and breathing motion.
+
+If the creature reaches you without a wall between you, a short capture sequence
+plays before the defeat screen. Press R to start a new round from the elevator;
+fuses, the creature, stamina and camera effects are reset.
+
+
 ## Project layout
 
 ```text
 src/
-  main.cpp          Entry point and error reporting
-  app/              Application setup, input and frame coordination
-  gameplay/         Fuse inventory, placement and elevator sequence
-  world/            Map parsing, validation, reachability and wall collisions
-  graphics/         Level, models, materials, elevator presentation and HUD
+  main.cpp          Application setup, component wiring and error reporting
+  app/
+    GameController.h/.cpp   Input, player movement and frame coordination
+  gameplay/
+    GameState.h/.cpp        Fuses, inventory, stamina and elevator sequence
+    CreatureAI.h            Patrol, navigation, vision, chase and search
+  world/
+    LevelMap.h/.cpp         Map parsing, validation and collisions
+  graphics/
+    SceneGraphics.h/.cpp    Level, models, materials and elevator presentation
+    GameHud.h/.cpp          Prompts, fatigue effects, title and outcome screens
 assets/             Runtime meshes, textures, fonts and attribution
 maps/               Test level and generator format
 scripts/            Ogre and application build commands
 resources/          Ogre runtime configuration templates
-tests/              Gameplay regression tests
 docs/lab/           Original assignment and first-stage research
 ```
 
 `GameSession`, `ElevatorSequence` and `LevelMap` have no Ogre dependency.
 `GameController` translates input into gameplay changes and updates presentation.
-Graphics classes display gameplay state; `GameApplication` creates and connects
-the components. The same reachable-cell traversal serves fuse and creature placement.
+Graphics classes display gameplay state; `main.cpp` creates and connects the
+components. The source is grouped into 12 files. The same reachable-cell traversal serves fuse and creature placement.
 
 Map rules for a future generator are documented in [maps/FORMAT.txt](maps/FORMAT.txt).
 The elevator replaces one cell of the top boundary wall and opens directly into
 the level.
 
-## Tests
+## Rendering
 
-`build.sh` builds the game and runs the gameplay tests. Logic can also be tested
-without installing Ogre or opening a window:
-
-```bash
-cmake -S . -B build-tests -DWRONG_FLOOR_BUILD_GAME=OFF -DCMAKE_BUILD_TYPE=Release
-cmake --build build-tests
-ctest --test-dir build-tests --output-on-failure
-```
-
-The tests cover single-item carrying, installation, power requirements, deterministic
-and reachable fuse placement across 100 seeds, invalid maps, and elevator timing.
-GitHub Actions runs this suite for pushes and pull requests.
+Static surfaces are batched into 4 × 4 cell chunks, with internal wall faces
+removed. Wall, floor and ceiling lighting is calculated when the map loads.
+A pool of up to eight nearby point lights illuminates moving objects, with
+four lights per material; the elevator retains its own animated light.
+The creature uses GPU skinning. Geometry beyond the fully opaque fog is culled,
+and the ceiling is a continuous surface without overlapping panels.
 
 ## Assets
 
 Ready-to-use Ogre meshes, textures and animations are included in `assets/`.
 No asset conversion tools or Python dependencies are required. The Wendigo rig
-has 18 bones with procedural Idle, Walk and Run clips. The original model was
+has 18 bones with procedural Idle, Walk and Run clips, plus a runtime Catch clip. The original model was
 static; its rig and clips were added for this project.
 
 Third-party assets retain their own licenses:
@@ -117,16 +131,3 @@ Third-party assets retain their own licenses:
 
 Engine sources, installed dependencies, build output and logs are excluded
 from Git. Historical lab material is retained in `docs/lab/`.
-
-## First push
-
-For an uninitialized local checkout, run from the project root:
-
-```bash
-git init -b main
-git add .
-git diff --cached --stat
-git commit -m "Initial Wrong Floor prototype"
-git remote add origin https://github.com/mord4/wrong-floor.git
-git push -u origin main
-```
